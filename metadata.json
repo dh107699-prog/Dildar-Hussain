@@ -1,0 +1,6 @@
+{
+  "name": "CampusConnect",
+  "description": "Smart Campus Complaint and Feedback Management System with automated department routing, role-based portals, real-time tracking, and Chart.js analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

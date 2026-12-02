@@ -1,0 +1,534 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Primitive Helpers (Zero-Trust & Denial-of-Wallet Guarded)
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'dh107699@gmail.com';
+    }
+
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDocData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() || (
+        isVerifiedUser() &&
+        userDocExists() &&
+        userDocData().role == 'super_admin'
+      );
+    }
+
+    function isVerifiedPredefinedDeptEmail(deptId) {
+      return isVerifiedUser() && (
+        (deptId == 'cafeteria' && request.auth.token.email == 'cafeteria.admin@campusconnect.edu') ||
+        (deptId == 'library' && request.auth.token.email == 'library.admin@campusconnect.edu') ||
+        (deptId == 'lab_it' && request.auth.token.email == 'lab.admin@campusconnect.edu') ||
+        (deptId == 'academic' && request.auth.token.email == 'academic.admin@campusconnect.edu')
+      );
+    }
+
+    function isDeptAdminFor(deptId) {
+      return isVerifiedPredefinedDeptEmail(deptId) || (
+        isVerifiedUser() &&
+        userDocExists() &&
+        userDocData().role == 'dept_admin' &&
+        userDocData().assignedDepartmentId == deptId
+      );
+    }
+
+    function isAnyDeptAdmin() {
+      return isDeptAdminFor('cafeteria') ||
+        isDeptAdminFor('library') ||
+        isDeptAdminFor('lab_it') ||
+        isDeptAdminFor('academic');
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidRole(role) {
+      return role in ['student', 'dept_admin', 'super_admin'];
+    }
+
+    function isValidDeptId(deptId) {
+      return deptId in ['none', 'cafeteria', 'library', 'lab_it', 'academic'];
+    }
+
+    function isValidServiceDeptId(deptId) {
+      return deptId in ['cafeteria', 'library', 'lab_it', 'academic'];
+    }
+
+    function isValidCategory(category) {
+      return category in [
+        'Cafeteria',
+        'Library',
+        'Laboratories & IT Facilities',
+        'Teaching & Academic Affairs'
+      ];
+    }
+
+    function isValidStatus(status) {
+      return status in ['Pending', 'In Progress', 'Resolved', 'Rejected'];
+    }
+
+    function isCategoryRoutedCorrectly(data) {
+      return (
+        data.category == 'Cafeteria' &&
+        data.assignedDepartmentId == 'cafeteria' &&
+        data.assignedDepartment == 'Cafeteria Administration'
+      ) || (
+        data.category == 'Library' &&
+        data.assignedDepartmentId == 'library' &&
+        data.assignedDepartment == 'Library Administration'
+      ) || (
+        data.category == 'Laboratories & IT Facilities' &&
+        data.assignedDepartmentId == 'lab_it' &&
+        data.assignedDepartment == 'Laboratory / IT Administration'
+      ) || (
+        data.category == 'Teaching & Academic Affairs' &&
+        data.assignedDepartmentId == 'academic' &&
+        data.assignedDepartment == 'Teaching / Academic Administration'
+      );
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll([
+        'uid',
+        'fullName',
+        'email',
+        'role',
+        'studentId',
+        'academicDepartment',
+        'assignedDepartmentId',
+        'phone',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid',
+        'fullName',
+        'email',
+        'role',
+        'studentId',
+        'academicDepartment',
+        'assignedDepartmentId',
+        'phone',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+      isValidRole(data.role) &&
+      data.studentId is string && data.studentId.size() <= 32 &&
+      data.academicDepartment is string && data.academicDepartment.size() <= 80 &&
+      isValidDeptId(data.assignedDepartmentId) &&
+      data.phone is string && data.phone.size() <= 32 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll([
+        'id',
+        'name',
+        'categoryName',
+        'adminEmail',
+        'location',
+        'description',
+        'slaHours',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'name',
+        'categoryName',
+        'adminEmail',
+        'location',
+        'description',
+        'slaHours',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidServiceDeptId(data.id) &&
+      data.name is string && data.name.size() >= 3 && data.name.size() <= 80 &&
+      isValidCategory(data.categoryName) &&
+      data.adminEmail is string && data.adminEmail.size() >= 5 && data.adminEmail.size() <= 120 &&
+      data.location is string && data.location.size() <= 120 &&
+      data.description is string && data.description.size() <= 300 &&
+      data.slaHours is int && data.slaHours >= 1 && data.slaHours <= 720 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidComplaint(data) {
+      return data.keys().hasAll([
+        'complaintCode',
+        'studentUid',
+        'studentName',
+        'studentId',
+        'studentAcademicDept',
+        'title',
+        'description',
+        'category',
+        'subCategory',
+        'assignedDepartmentId',
+        'assignedDepartment',
+        'imageUrl',
+        'status',
+        'adminResponse',
+        'adminRemarks',
+        'handledByUid',
+        'handledByName',
+        'submissionDate',
+        'lastUpdatedDate'
+      ]) &&
+      data.keys().hasOnly([
+        'complaintCode',
+        'studentUid',
+        'studentName',
+        'studentId',
+        'studentAcademicDept',
+        'title',
+        'description',
+        'category',
+        'subCategory',
+        'assignedDepartmentId',
+        'assignedDepartment',
+        'imageUrl',
+        'status',
+        'adminResponse',
+        'adminRemarks',
+        'handledByUid',
+        'handledByName',
+        'submissionDate',
+        'lastUpdatedDate'
+      ]) &&
+      data.complaintCode is string && data.complaintCode.size() >= 8 && data.complaintCode.size() <= 32 &&
+      data.complaintCode.matches('^CMP-[0-9]{4}-[A-Z0-9]{4,8}$') &&
+      isValidId(data.studentUid) &&
+      data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 80 &&
+      data.studentId is string && data.studentId.size() >= 2 && data.studentId.size() <= 32 &&
+      data.studentAcademicDept is string && data.studentAcademicDept.size() >= 2 && data.studentAcademicDept.size() <= 80 &&
+      data.title is string && data.title.size() >= 4 && data.title.size() <= 140 &&
+      data.description is string && data.description.size() >= 10 && data.description.size() <= 2000 &&
+      isValidCategory(data.category) &&
+      data.subCategory is string && data.subCategory.size() >= 2 && data.subCategory.size() <= 100 &&
+      isCategoryRoutedCorrectly(data) &&
+      data.imageUrl is string && data.imageUrl.size() <= 1000 &&
+      (data.imageUrl == '' || data.imageUrl.matches('^https://.*')) &&
+      isValidStatus(data.status) &&
+      data.adminResponse is string && data.adminResponse.size() <= 1500 &&
+      data.adminRemarks is string && data.adminRemarks.size() <= 1000 &&
+      data.handledByUid is string && data.handledByUid.size() <= 128 &&
+      data.handledByName is string && data.handledByName.size() <= 80 &&
+      data.submissionDate is timestamp &&
+      data.lastUpdatedDate is timestamp;
+    }
+
+    function isValidResponse(data) {
+      return data.keys().hasAll([
+        'complaintId',
+        'complaintCode',
+        'studentUid',
+        'assignedDepartmentId',
+        'authorUid',
+        'authorName',
+        'authorRole',
+        'actionType',
+        'previousStatus',
+        'newStatus',
+        'message',
+        'remarks',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'complaintId',
+        'complaintCode',
+        'studentUid',
+        'assignedDepartmentId',
+        'authorUid',
+        'authorName',
+        'authorRole',
+        'actionType',
+        'previousStatus',
+        'newStatus',
+        'message',
+        'remarks',
+        'createdAt'
+      ]) &&
+      isValidId(data.complaintId) &&
+      data.complaintCode is string && data.complaintCode.size() >= 8 && data.complaintCode.size() <= 32 &&
+      isValidId(data.studentUid) &&
+      isValidServiceDeptId(data.assignedDepartmentId) &&
+      isValidId(data.authorUid) &&
+      data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80 &&
+      isValidRole(data.authorRole) &&
+      data.actionType in ['Submitted', 'Status Update', 'Admin Response', 'Resolved', 'Rejected'] &&
+      data.previousStatus is string && data.previousStatus.size() <= 32 &&
+      isValidStatus(data.newStatus) &&
+      data.message is string && data.message.size() >= 2 && data.message.size() <= 1500 &&
+      data.remarks is string && data.remarks.size() <= 1000 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+        'recipientUid',
+        'complaintId',
+        'complaintCode',
+        'title',
+        'message',
+        'read',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'recipientUid',
+        'complaintId',
+        'complaintCode',
+        'title',
+        'message',
+        'read',
+        'createdAt'
+      ]) &&
+      isValidId(data.recipientUid) &&
+      isValidId(data.complaintId) &&
+      data.complaintCode is string && data.complaintCode.size() >= 8 && data.complaintCode.size() <= 32 &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+      data.message is string && data.message.size() >= 2 && data.message.size() <= 500 &&
+      data.read is bool &&
+      data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // 1. Users (PII Isolated: owner or Super Admin only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+      allow list: if isBootstrappedSuperAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUser(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          (
+            isOwner(userId) && (
+              (isBootstrappedSuperAdmin() && incoming().role == 'super_admin') ||
+              (isVerifiedPredefinedDeptEmail(incoming().assignedDepartmentId) && incoming().role == 'dept_admin') ||
+              (incoming().role == 'student' && incoming().assignedDepartmentId == 'none')
+            )
+          )
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().assignedDepartmentId == existing().assignedDepartmentId &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'studentId', 'academicDepartment', 'phone', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    // 2. Departments (Public campus routing directory for signed-in users; Super Admin writes)
+    match /departments/{deptId} {
+      allow get: if isSignedIn() && isValidId(deptId);
+      allow list: if isSignedIn();
+
+      allow create: if isValidId(deptId) &&
+        isSuperAdmin() &&
+        isValidDepartment(incoming()) &&
+        incoming().id == deptId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(deptId) &&
+        isSuperAdmin() &&
+        isValidDepartment(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(deptId) && isSuperAdmin();
+    }
+
+    // 3. Complaints (Strict student ownership, department isolation, and Super Admin oversight)
+    match /complaints/{complaintId} {
+      allow get: if isValidId(complaintId) && (
+        isSuperAdmin() ||
+        (isSignedIn() && existing().studentUid == request.auth.uid) ||
+        isDeptAdminFor(existing().assignedDepartmentId)
+      );
+
+      allow list: if isBootstrappedSuperAdmin() ||
+        (isSignedIn() && resource.data.studentUid == request.auth.uid) ||
+        isVerifiedPredefinedDeptEmail(resource.data.assignedDepartmentId);
+
+      allow create: if isVerifiedUser() &&
+        isValidId(complaintId) &&
+        isValidComplaint(incoming()) &&
+        incoming().studentUid == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        incoming().adminResponse == '' &&
+        incoming().adminRemarks == '' &&
+        incoming().handledByUid == '' &&
+        incoming().handledByName == '' &&
+        incoming().submissionDate == request.time &&
+        incoming().lastUpdatedDate == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(complaintId) &&
+        isValidComplaint(incoming()) &&
+        incoming().complaintCode == existing().complaintCode &&
+        incoming().studentUid == existing().studentUid &&
+        incoming().submissionDate == existing().submissionDate &&
+        incoming().lastUpdatedDate == request.time && (
+          // Tier 1: Super Admin full workflow management
+          isSuperAdmin() ||
+          // Tier 2: Department Admin status & response updates (locked once terminal)
+          (
+            isDeptAdminFor(existing().assignedDepartmentId) &&
+            existing().status != 'Resolved' &&
+            existing().status != 'Rejected' &&
+            incoming().handledByUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'adminResponse',
+              'adminRemarks',
+              'handledByUid',
+              'handledByName',
+              'lastUpdatedDate'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(complaintId) && isSuperAdmin();
+    }
+
+    // 4. Responses (Timeline audit entries bound to existing parent complaints)
+    match /responses/{responseId} {
+      allow get: if isValidId(responseId) && (
+        isSuperAdmin() ||
+        (isSignedIn() && existing().studentUid == request.auth.uid) ||
+        isDeptAdminFor(existing().assignedDepartmentId)
+      );
+
+      allow list: if isBootstrappedSuperAdmin() ||
+        (isSignedIn() && resource.data.studentUid == request.auth.uid) ||
+        isVerifiedPredefinedDeptEmail(resource.data.assignedDepartmentId);
+
+      allow create: if isVerifiedUser() &&
+        isValidId(responseId) &&
+        isValidResponse(incoming()) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/complaints/$(incoming().complaintId)) &&
+        get(/databases/$(database)/documents/complaints/$(incoming().complaintId)).data.studentUid == incoming().studentUid &&
+        get(/databases/$(database)/documents/complaints/$(incoming().complaintId)).data.assignedDepartmentId == incoming().assignedDepartmentId && (
+          isSuperAdmin() ||
+          (
+            incoming().authorRole == 'student' &&
+            incoming().actionType == 'Submitted' &&
+            incoming().studentUid == request.auth.uid
+          ) ||
+          (
+            incoming().authorRole == 'dept_admin' &&
+            isDeptAdminFor(incoming().assignedDepartmentId)
+          )
+        );
+
+      allow update: if false;
+      allow delete: if isValidId(responseId) && isSuperAdmin();
+    }
+
+    // 5. Notifications (Strictly scoped to recipient or Super Admin)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        isSuperAdmin() ||
+        (isSignedIn() && existing().recipientUid == request.auth.uid)
+      );
+
+      allow list: if isBootstrappedSuperAdmin() ||
+        (isSignedIn() && resource.data.recipientUid == request.auth.uid);
+
+      allow create: if isVerifiedUser() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().read == false &&
+        incoming().createdAt == request.time && (
+          isSuperAdmin() ||
+          isAnyDeptAdmin() ||
+          incoming().recipientUid == request.auth.uid
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().recipientUid == existing().recipientUid &&
+        incoming().complaintId == existing().complaintId &&
+        incoming().complaintCode == existing().complaintCode &&
+        incoming().title == existing().title &&
+        incoming().message == existing().message &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().recipientUid == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isValidId(notificationId) && (
+        isSuperAdmin() ||
+        (isSignedIn() && existing().recipientUid == request.auth.uid)
+      );
+    }
+  }
+}

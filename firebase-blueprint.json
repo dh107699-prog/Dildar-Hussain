@@ -1,0 +1,454 @@
+{
+  "entities": {
+    "User": {
+      "title": "CampusConnect User",
+      "description": "Registered university student, department administrator, or super administrator profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "User full name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120,
+          "description": "University or personal email address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "dept_admin", "super_admin"],
+          "description": "Access control role."
+        },
+        "studentId": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "University Student ID (e.g., STU-2026-1042)."
+        },
+        "academicDepartment": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Student academic faculty or department."
+        },
+        "assignedDepartmentId": {
+          "type": "string",
+          "enum": ["none", "cafeteria", "library", "lab_it", "academic"],
+          "description": "Operational department managed by a department administrator."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Optional contact phone number."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Account creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last profile update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "role",
+        "studentId",
+        "academicDepartment",
+        "assignedDepartmentId",
+        "phone",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Department": {
+      "title": "University Department",
+      "description": "Campus service department responsible for resolving complaints in its domain.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["cafeteria", "library", "lab_it", "academic"],
+          "description": "Canonical department identifier."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "description": "Official department name."
+        },
+        "categoryName": {
+          "type": "string",
+          "enum": [
+            "Cafeteria",
+            "Library",
+            "Laboratories & IT Facilities",
+            "Teaching & Academic Affairs"
+          ],
+          "description": "Complaint category routed to this department."
+        },
+        "adminEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120,
+          "description": "Official department administrator email."
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Campus building or office location."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Department scope and responsibilities."
+        },
+        "slaHours": {
+          "type": "integer",
+          "description": "Target resolution SLA in hours."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Record creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "categoryName",
+        "adminEmail",
+        "location",
+        "description",
+        "slaHours",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Complaint": {
+      "title": "Campus Complaint",
+      "description": "Student complaint automatically routed to a university department.",
+      "type": "object",
+      "properties": {
+        "complaintCode": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^CMP-[0-9]{4}-[A-Z0-9]{4,8}$",
+          "description": "Unique human-readable complaint tracking ID."
+        },
+        "studentUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of submitting student."
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Full name of the student."
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "description": "University Student ID."
+        },
+        "studentAcademicDept": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Academic department of the student."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 140,
+          "description": "Brief complaint headline."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000,
+          "description": "Detailed description of the issue."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Cafeteria",
+            "Library",
+            "Laboratories & IT Facilities",
+            "Teaching & Academic Affairs"
+          ],
+          "description": "Primary complaint category."
+        },
+        "subCategory": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Specific issue sub-category."
+        },
+        "assignedDepartmentId": {
+          "type": "string",
+          "enum": ["cafeteria", "library", "lab_it", "academic"],
+          "description": "Automatically assigned department ID."
+        },
+        "assignedDepartment": {
+          "type": "string",
+          "enum": [
+            "Cafeteria Administration",
+            "Library Administration",
+            "Laboratory / IT Administration",
+            "Teaching / Academic Administration"
+          ],
+          "description": "Automatically assigned department name."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Firebase Storage download URL for optional supporting image."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "In Progress", "Resolved", "Rejected"],
+          "description": "Current workflow status."
+        },
+        "adminResponse": {
+          "type": "string",
+          "maxLength": 1500,
+          "description": "Latest official response visible to the student."
+        },
+        "adminRemarks": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Internal or resolution remarks added by administrator."
+        },
+        "handledByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of the administrator who last handled the complaint."
+        },
+        "handledByName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Name of the administrator who last handled the complaint."
+        },
+        "submissionDate": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of complaint submission."
+        },
+        "lastUpdatedDate": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last status or response update."
+        }
+      },
+      "required": [
+        "complaintCode",
+        "studentUid",
+        "studentName",
+        "studentId",
+        "studentAcademicDept",
+        "title",
+        "description",
+        "category",
+        "subCategory",
+        "assignedDepartmentId",
+        "assignedDepartment",
+        "imageUrl",
+        "status",
+        "adminResponse",
+        "adminRemarks",
+        "handledByUid",
+        "handledByName",
+        "submissionDate",
+        "lastUpdatedDate"
+      ]
+    },
+    "Response": {
+      "title": "Complaint Response Entry",
+      "description": "Chronological audit trail and administrator response linked to a complaint.",
+      "type": "object",
+      "properties": {
+        "complaintId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent complaint document ID."
+        },
+        "complaintCode": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Human-readable complaint tracking ID."
+        },
+        "studentUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner student UID from parent complaint."
+        },
+        "assignedDepartmentId": {
+          "type": "string",
+          "enum": ["cafeteria", "library", "lab_it", "academic"],
+          "description": "Assigned department ID from parent complaint."
+        },
+        "authorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user recording this timeline entry."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Display name of the author."
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["student", "dept_admin", "super_admin"],
+          "description": "Role of the author at time of entry."
+        },
+        "actionType": {
+          "type": "string",
+          "enum": ["Submitted", "Status Update", "Admin Response", "Resolved", "Rejected"],
+          "description": "Timeline event classification."
+        },
+        "previousStatus": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Status before this event."
+        },
+        "newStatus": {
+          "type": "string",
+          "enum": ["Pending", "In Progress", "Resolved", "Rejected"],
+          "description": "Status after this event."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1500,
+          "description": "Response message visible to student and admins."
+        },
+        "remarks": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Additional administrative remarks or rejection reason."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of response creation."
+        }
+      },
+      "required": [
+        "complaintId",
+        "complaintCode",
+        "studentUid",
+        "assignedDepartmentId",
+        "authorUid",
+        "authorName",
+        "authorRole",
+        "actionType",
+        "previousStatus",
+        "newStatus",
+        "message",
+        "remarks",
+        "createdAt"
+      ]
+    },
+    "Notification": {
+      "title": "User Notification",
+      "description": "In-app notification triggered by complaint submission or status updates.",
+      "type": "object",
+      "properties": {
+        "recipientUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target user UID."
+        },
+        "complaintId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Related complaint ID."
+        },
+        "complaintCode": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Related complaint code."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Notification title."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 500,
+          "description": "Notification summary message."
+        },
+        "read": {
+          "type": "boolean",
+          "description": "Whether the notification has been read."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of notification."
+        }
+      },
+      "required": [
+        "recipientUid",
+        "complaintId",
+        "complaintCode",
+        "title",
+        "message",
+        "read",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Stores student, department admin, and super admin profiles. PII is restricted to owner and super admin."
+    },
+    "/departments/{deptId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Canonical university service departments used for automatic complaint routing."
+    },
+    "/complaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/Complaint" },
+      "description": "Student complaints automatically routed to their assigned university department."
+    },
+    "/responses/{responseId}": {
+      "schema": { "$ref": "#/entities/Response" },
+      "description": "Chronological timeline entries and administrator responses for complaints."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Per-user notifications for complaint status changes and responses."
+    }
+  }
+}
